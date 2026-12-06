@@ -152,7 +152,7 @@ python packaging\build_msi.py <FFmpeg发行包目录>
 ## 📁 目录结构
 
 ```
-videoToimage/
+pianke-shikuang/
 ├── MotionPhotoApp.cs           # 窗口与全部界面（WinForms 自绘，无第三方 UI 库）
 ├── MotionPhotoConverter.cs     # 主流程：探测 → 编码 → 切段 → 封装 → 原子落盘
 ├── MotionPhotoMp4.cs           # MP4 封装与 box 写入（moov/mdat、轨道时间表）
