@@ -2,7 +2,7 @@
 
 <div align="center">
 
-# 片刻实况 · 视频转动起来
+<img src="branding/pianke-logo.png" alt="片刻实况" width="340">
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片（Motion Photo）**
 
@@ -159,6 +159,7 @@ videoToimage/
 ├── InterfaceFonts.cs           # 内嵌字体的加载与 GDI 注册
 ├── build.ps1                   # 用系统自带 csc.exe 编译，无需 SDK
 ├── fonts/                      # 阿里巴巴普惠体 3.0（编译时嵌入 exe）
+├── branding/                   # 品牌图：pianke-logo.png（README 用）、pianke-icon.png（图标）
 ├── packaging/
 │   └── build_msi.py            # 调 Windows Installer API + MakeCab 生成离线 MSI
 ├── tools/
