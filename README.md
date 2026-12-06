@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="branding/momentmotion-logo.png" alt="片刻实况 MomentMotion" width="340">
+<img src="branding/momentmotion-logo.png?v=2" alt="片刻实况 MomentMotion" width="340">
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片（Motion Photo）**
 
