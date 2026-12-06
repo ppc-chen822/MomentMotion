@@ -4,7 +4,7 @@
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片**
 
-[![Download](https://img.shields.io/badge/download-v1.0.0%20portable-2E7D32.svg)](https://github.com/ppc-chen822/MomentMotion/releases/latest)
+[![Download](https://img.shields.io/badge/download-v1.0.1%20portable-2E7D32.svg)](https://github.com/ppc-chen822/MomentMotion/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](#-从源码构建)
 [![Runtime](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4.svg)](#-从源码构建)
 [![Format](https://img.shields.io/badge/format-Motion%20Photo-5953D9.svg)](#-输出长什么样)
@@ -24,7 +24,7 @@
 
 不想自己编译，直接下免安装包（约 93 MB，已内置 FFmpeg 与 ffprobe）：
 
-**[⬇ MomentMotion-1.0.0-win64-portable.zip](https://github.com/ppc-chen822/MomentMotion/releases/latest/download/MomentMotion-1.0.0-win64-portable.zip)**
+**[⬇ MomentMotion-1.0.1-win64-portable.zip](https://github.com/ppc-chen822/MomentMotion/releases/latest/download/MomentMotion-1.0.1-win64-portable.zip)**
 
 1. 解压整个文件夹到固定位置（**不要在压缩包里直接双击**，否则找不到旁边的 ffmpeg）
 2. 双击 `MotionPhoto.exe`
@@ -54,6 +54,7 @@
 - 分段时间轴：按分段比例画刻度，标出总时长与选中片段的时间区间
 - 选中片段后可预览封面、`播放片段`（调系统播放器看这段原片）、`打开目录`（跳到导出文件夹）
 - 输出目录默认在源视频所在文件夹，也可点「更改目录」另选；重名自动加 `_2`、`_3`
+- 预览区右下角常驻公众号二维码，点一下弹大图（Esc 或点击任意处关闭）
 
 **运行时**
 
@@ -129,7 +130,8 @@ MomentMotion/
 ├── InterfaceFonts.cs           # 内嵌字体的加载与 GDI 注册
 ├── build.ps1                   # 用系统自带编译器构建，无需 SDK
 ├── fonts/                      # 阿里巴巴普惠体 3.0（编译时嵌入 exe）
-├── branding/                   # momentmotion-logo.png / momentmotion-icon.png / momentmotion.ico
+├── BrandResources.cs           # 品牌素材加载：图标与公众号二维码从资源流读取
+├── branding/                   # logo / 图标 / .ico / 公众号二维码（后三者编译时嵌入 exe）
 ├── packaging/build_msi.py      # 调 Windows Installer API + MakeCab 生成离线 MSI
 ├── tools/build_native_like.py  # 开发用：生成对照样本，排查平台兼容性
 ├── README.md
