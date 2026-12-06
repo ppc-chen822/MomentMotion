@@ -10,6 +10,12 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 $sources = @('MotionPhotoApp.cs', 'MotionPhotoConverter.cs', 'MotionPhotoMp4.cs', 'InterfaceFonts.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 $regular = Join-Path $PSScriptRoot 'fonts\AlibabaPuHuiTi-3-55-RegularL3.ttf'
 $medium = Join-Path $PSScriptRoot 'fonts\AlibabaPuHuiTi-3-65-Medium.ttf'
-& $compiler /nologo /codepage:65001 /target:winexe /optimize+ "/out:$OutputPath" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Xml.Linq.dll "/resource:$regular,MotionPhoto.Fonts.Regular" "/resource:$medium,MotionPhoto.Fonts.Medium" @sources
+$icon = Join-Path $PSScriptRoot 'branding\momentmotion.ico'
+$cscArgs = @('/nologo', '/codepage:65001', '/target:winexe', '/optimize+', "/out:$OutputPath",
+    '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+    '/reference:System.Web.Extensions.dll', '/reference:System.Xml.Linq.dll',
+    "/resource:$regular,MotionPhoto.Fonts.Regular", "/resource:$medium,MotionPhoto.Fonts.Medium")
+if (Test-Path -LiteralPath $icon) { $cscArgs += "/win32icon:$icon" }
+& $compiler @cscArgs @sources
 if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
 Write-Output $OutputPath

@@ -37,3 +37,6 @@ __pycache__/
 
 # WorkBuddy 本地工作记忆
 .workbuddy/
+
+# 品牌设计旧稿（本地留档，不提交）
+branding/drafts/

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="branding/pianke-logo.png" alt="片刻实况" width="340">
+<img src="branding/momentmotion-logo.png" alt="片刻实况 MomentMotion" width="340">
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片（Motion Photo）**
 
@@ -152,14 +152,14 @@ python packaging\build_msi.py <FFmpeg发行包目录>
 ## 📁 目录结构
 
 ```
-pianke-shikuang/
+MomentMotion/
 ├── MotionPhotoApp.cs           # 窗口与全部界面（WinForms 自绘，无第三方 UI 库）
 ├── MotionPhotoConverter.cs     # 主流程：探测 → 编码 → 切段 → 封装 → 原子落盘
 ├── MotionPhotoMp4.cs           # MP4 封装与 box 写入（moov/mdat、轨道时间表）
 ├── InterfaceFonts.cs           # 内嵌字体的加载与 GDI 注册
-├── build.ps1                   # 用系统自带 csc.exe 编译，无需 SDK
+├── build.ps1                   # 用系统自带的 .NET Framework 编译器构建，无需 SDK
 ├── fonts/                      # 阿里巴巴普惠体 3.0（编译时嵌入 exe）
-├── branding/                   # 品牌图：pianke-logo.png（README 用）、pianke-icon.png（图标）
+├── branding/                   # 品牌图：momentmotion-logo.png（README）、momentmotion-icon.png（源图）、momentmotion.ico（程序图标，编译时嵌入 exe）
 ├── packaging/
 │   └── build_msi.py            # 调 Windows Installer API + MakeCab 生成离线 MSI
 ├── tools/
