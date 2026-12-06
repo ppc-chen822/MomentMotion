@@ -82,25 +82,6 @@ XMP 用 Google 那套命名空间（`GCamera:MotionPhoto` + `Container:Directory
 
 例：7.4 秒的视频按每段 3 秒切，得到 3.0 s、3.0 s、1.4 s 三张。
 
-## ⏱ 微信「贴图」：3 秒是硬门槛
-
-微信的校验分两个阶段，**能上传 ≠ 能保存**：
-
-| 阶段 | 检查什么 | 4 秒文件 |
-|---|---|---|
-| 上传 | 是否 JPEG、能否识别内嵌媒体、体积是否超限 | **通过** |
-| 保存 / 发布 | 完整解析：读 XMP 取偏移、拆 MP4、校验轨道与**时长** | **失败**，报「实况图异常」 |
-
-同封面、同容器、同源码，只把视频截到 3 秒，结果就翻转：
-
-- **3.000 秒 → 上传、保存、发布全通过**（小米 14 + 公众号后台实测）
-- **4.000 秒 → 保存时报「实况图异常」**
-- 3.0–4.0 之间的精确边界未测
-
-其余曾被怀疑的因素实测**都不参与判定**：封面无 Exif / 无 ICC、段序与原生不同、带 `Lavc` 版本签名、容器里有 `sgpd`/`sbgp`、体积 2.59 MB 或 0.89 MB——微信照收。所以「微信贴图」只做一件事：把每段锁在 3 秒，其余参数与通用导出完全一致。
-
-（以上来自单变量对照实验，可用 `tools/build_native_like.py` 复现，见「复现结论」。）
-
 ## 🚀 从源码构建
 
 需要 Windows 10/11 自带的 .NET Framework 4.x 编译器，不装 SDK、不用 NuGet：
@@ -137,7 +118,7 @@ MomentMotion/
 ├── fonts/                      # 阿里巴巴普惠体 3.0（编译时嵌入 exe）
 ├── branding/                   # momentmotion-logo.png / momentmotion-icon.png / momentmotion.ico
 ├── packaging/build_msi.py      # 调 Windows Installer API + MakeCab 生成离线 MSI
-├── tools/build_native_like.py  # 单变量对照样本生成器
+├── tools/build_native_like.py  # 开发用：生成对照样本，排查平台兼容性
 ├── README.md
 └── .gitignore
 ```
@@ -160,27 +141,7 @@ MomentMotion/
 | 时长 | 自定义 0.1–3600 秒；微信贴图固定 3.000 秒 |
 | 运行环境 | Windows 10 / 11，64 位，.NET Framework 4.x（系统自带） |
 
-## 🔁 复现结论
-
-`tools/build_native_like.py` 以手机原生实况图为头段模板，批量生成「只差一个变量」的样本，用来复核上面那条 3 秒结论：
-
-| 样本 | 变量 | 结果 |
-|---|---|---|
-| `X1_native_control` | 原生文件原样 | ✅ 通过 → 测试方法有效 |
-| `X2_3s_nativehead` | 3.000s + 原生头段 | ✅ 通过 |
-| `X3_3s_apphead` | 3.000s + 本工具头段 | ✅ 通过 → 头段差异无关 |
-| `X4_4s_nativehead` | 4.000s + 原生头段 | ❌ 报「实况图异常」 |
-| `X5_3s_lowbitrate` | 3.000s + 0.89 MB | ✅ 通过 → 体积无关 |
-
-结论从表里读：**只有时长是门槛**。改封装逻辑前后各跑一遍，避免被「看起来像问题」的细节带偏。
-
 ## ❓ FAQ
-
-**微信贴图为什么只能 3 秒？**
-实测 3.000 秒能保存发布，4.000 秒必报异常。这是试出来的，不是文档规定的。自定义时长不受此限。
-
-**文件明明能播，微信却说「实况图异常」？**
-播放器和校验器是两套逻辑：相册、ffmpeg 是宽容型解析器，能解就放；微信在保存阶段做严格校验，超限直接拒绝。
 
 **iPhone 能用吗？**
 不能。输出是 Android / Google Motion Photo，iOS 的 Live Photo 是另一套结构（依赖 Apple 私有 maker note 与配对视频）。
