@@ -80,7 +80,7 @@ internal sealed class MotionPhotoWindow : Form
 
     public MotionPhotoWindow()
     {
-        Text = "动片";
+        Text = "片刻实况";
         ShowIcon = false;
         FormBorderStyle = FormBorderStyle.None;
         BackColor = Paper;
@@ -161,8 +161,8 @@ internal sealed class MotionPhotoWindow : Form
             using (var pen = new Pen(Line))
                 args.Graphics.DrawLine(pen, 0, bar.Height - 1, bar.Width, bar.Height - 1);
         };
-        var caption = TextLabel("动片", 9, Ink, true);
-        Place(bar, caption, 34, 0, 70, 25);
+        var caption = TextLabel("片刻实况", 9, Ink, true);
+        Place(bar, caption, 34, 0, 90, 25);
         MouseEventHandler move = (sender, args) =>
         {
             if (args.Button != MouseButtons.Left) return;

@@ -1,15 +1,15 @@
-> 📦 **项目状态**：本地工具，版本 `1.0.0`，源码与安装包同仓库维护，无外部服务依赖。
+> 📦 **项目状态**：本地工具，版本 `1.0.0`，无外部服务依赖。仓库只维护源码与构建脚本，可执行文件与安装包按需自建（见「快速开始」）。
 
 <div align="center">
 
-# 动片 · 视频转动起来
+# 片刻实况 · 视频转动起来
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片（Motion Photo）**
 
 封面 JPEG + 内嵌 MP4 + Google Motion Photo 声明 · 自定义时长 / 微信贴图双模式 · 离线安装，转换全在本机
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](#-快速开始)
-[![.NET](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4.svg)](#方式三从源码构建)
+[![.NET](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4.svg)](#-快速开始)
 [![FFmpeg](https://img.shields.io/badge/FFmpeg-bundled-3C873A.svg)](#-快速开始)
 [![Format](https://img.shields.io/badge/format-Motion%20Photo-5953D9.svg)](#-一张动态照片是怎么拼出来的)
 [![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](#-roadmap)
