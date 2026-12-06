@@ -4,6 +4,7 @@
 
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片**
 
+[![Download](https://img.shields.io/badge/download-v1.0.0%20portable-2E7D32.svg)](https://github.com/ppc-chen822/MomentMotion/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](#-从源码构建)
 [![Runtime](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4.svg)](#-从源码构建)
 [![Format](https://img.shields.io/badge/format-Motion%20Photo-5953D9.svg)](#-输出长什么样)
@@ -18,6 +19,18 @@
 转换全程在本机完成：不联网、不上传、不需要账号。
 
 > 输出是 **Android / Google Motion Photo 标准**，走小米、OPPO、vivo 那套相册识别逻辑。它不是苹果的 Live Photo，iPhone 上不会长按播放。
+
+## ⬇️ 下载使用
+
+不想自己编译，直接下免安装包（约 93 MB，已内置 FFmpeg 与 ffprobe）：
+
+**[⬇ MomentMotion-1.0.0-win64-portable.zip](https://github.com/ppc-chen822/MomentMotion/releases/latest/download/MomentMotion-1.0.0-win64-portable.zip)**
+
+1. 解压整个文件夹到固定位置（**不要在压缩包里直接双击**，否则找不到旁边的 ffmpeg）
+2. 双击 `MotionPhoto.exe`
+3. 拖入视频 → 选导出方式 → 导出
+
+包内还带 `使用说明.txt`（含传图到手机的注意事项）、FFmpeg 的许可证与源码说明。历史版本见 [Releases](https://github.com/ppc-chen822/MomentMotion/releases)。
 
 ## 🧩 已有功能
 

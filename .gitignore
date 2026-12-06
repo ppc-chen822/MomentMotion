@@ -40,3 +40,6 @@ __pycache__/
 
 # 品牌设计旧稿（本地留档，不提交）
 branding/drafts/
+
+# 本地打包工作区
+.dist_build/
