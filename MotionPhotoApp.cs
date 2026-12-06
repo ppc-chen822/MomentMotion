@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("片刻实况 MomentMotion")]
 [assembly: AssemblyCompany("皮皮陈工作室")]
 [assembly: AssemblyCopyright("Copyright © 2026 皮皮陈工作室")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 internal static class Program
 {
@@ -71,7 +71,7 @@ internal sealed class MotionPhotoWindow : Form
     private readonly ActionButton cancel = new ActionButton("取消");
     private readonly ActionButton play = new ActionButton("播放片段", "play");
     private readonly ActionButton openFolder = new ActionButton("打开目录", "folder");
-    private readonly QrCard qrCard = new QrCard();
+    private readonly ActionButton follow = new ActionButton("关注公众号", "qr");
 
     private MotionPhotoConverter converter;
     private VideoInfo video;
@@ -129,6 +129,7 @@ internal sealed class MotionPhotoWindow : Form
         cancel.Click += (sender, args) => Cancel();
         play.Click += async (sender, args) => await Play();
         openFolder.Click += (sender, args) => OpenResults();
+        follow.Click += (sender, args) => ShowQr();
         seconds.TextChanged += (sender, args) => UpdateEstimate();
         results.SelectedIndexChanged += (sender, args) => ShowSelection();
         KeyDown += async (sender, args) =>
@@ -352,10 +353,6 @@ internal sealed class MotionPhotoWindow : Form
         cover.Dock = DockStyle.Fill;
         cover.Margin = Padding.Empty;
         coverHost.Controls.Add(cover);
-        qrCard.Size = new Size(140, 208);
-        qrCard.Click += (sender, args) => ShowQr();
-        coverHost.Controls.Add(qrCard);
-        coverHost.Resize += (sender, args) => PlaceQrCard(coverHost);
         grid.Controls.Add(coverHost, 0, 1);
 
         var controls = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -393,6 +390,16 @@ internal sealed class MotionPhotoWindow : Form
         Place(resultRow, play, 161, 11, 104, 36);
         openFolder.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         Place(resultRow, openFolder, resultRow.Width - 104, 11, 104, 36);
+        Place(resultRow, follow, resultRow.Width - 207, 11, 96, 36);
+        paths.SetToolTip(follow, "关注公众号 · 皮皮陈工作室");
+        resultRow.Resize += (sender, args) =>
+        {
+            int right = resultRow.ClientSize.Width - openFolder.Width - 7;
+            bool narrow = right - play.Right < 96;
+            follow.Text = narrow ? "" : "关注公众号";
+            follow.Width = narrow ? 38 : 96;
+            follow.Location = new Point(right - follow.Width, 11);
+        };
         controls.Controls.Add(resultRow);
         grid.Controls.Add(controls, 0, 2);
         panel.Controls.Add(grid);
@@ -688,14 +695,6 @@ internal sealed class MotionPhotoWindow : Form
         paths.SetToolTip(outputName, outputPath);
     }
 
-    private void PlaceQrCard(Control host)
-    {
-        int x = host.ClientSize.Width - qrCard.Width - 14;
-        int y = host.ClientSize.Height - qrCard.Height - 12;
-        qrCard.Location = new Point(Math.Max(6, x), Math.Max(6, y));
-        qrCard.BringToFront();
-    }
-
     private void ShowQr()
     {
         using (var dialog = new QrDialog())
@@ -790,6 +789,21 @@ internal sealed class MotionPhotoWindow : Form
                     break;
                 case "chevron":
                     graphics.DrawLines(pen, new[] { new Point(6, 9), new Point(12, 15), new Point(18, 9) });
+                    break;
+                case "qr":
+                    graphics.DrawRectangle(pen, 3, 3, 7, 7);
+                    graphics.DrawRectangle(pen, 14, 3, 7, 7);
+                    graphics.DrawRectangle(pen, 3, 14, 7, 7);
+                    graphics.DrawRectangle(pen, 5, 5, 3, 3);
+                    graphics.DrawRectangle(pen, 16, 5, 3, 3);
+                    graphics.DrawRectangle(pen, 5, 16, 3, 3);
+                    using (var dot = new SolidBrush(color))
+                    {
+                        graphics.FillRectangle(dot, 14, 14, 3, 3);
+                        graphics.FillRectangle(dot, 19, 15, 2, 2);
+                        graphics.FillRectangle(dot, 15, 19, 2, 2);
+                        graphics.FillRectangle(dot, 20, 20, 2, 2);
+                    }
                     break;
                 case "frames":
                     graphics.DrawLines(pen, new[] { new Point(5, 8), new Point(5, 3), new Point(22, 3), new Point(22, 15), new Point(18, 15) });
@@ -1153,62 +1167,6 @@ internal sealed class MotionPhotoWindow : Form
                     new Rectangle(0, center + (int)(14 * scale), Width, (int)(25 * scale)), White, TextFormatFlags.HorizontalCenter);
                 TextRenderer.DrawText(graphics, "导出后可在此查看封面并播放片段", hint,
                     new Rectangle(0, center + (int)(43 * scale), Width, (int)(22 * scale)), Color.FromArgb(201, 188, 220), TextFormatFlags.HorizontalCenter);
-            }
-        }
-    }
-
-    // 右下角常驻的公众号二维码卡：点击弹出大图
-    private sealed class QrCard : Control
-    {
-        private bool hover;
-
-        public QrCard()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
-            Cursor = Cursors.Hand;
-            BackColor = White;
-            TabStop = true;
-            AccessibleRole = AccessibleRole.PushButton;
-            AccessibleName = "关注公众号二维码";
-            MouseEnter += (sender, args) => { hover = true; Invalidate(); };
-            MouseLeave += (sender, args) => { hover = false; Invalidate(); };
-        }
-
-        protected override void OnPaint(PaintEventArgs args)
-        {
-            Graphics graphics = args.Graphics;
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            RectangleF bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using (var path = Rounded(bounds, 12))
-            using (var fill = new SolidBrush(White))
-            using (var pen = new Pen(hover ? Accent : Line, hover ? 2f : 1f))
-            {
-                graphics.FillPath(fill, path);
-                graphics.DrawPath(pen, path);
-            }
-
-            const int pad = 9;
-            int side = Width - pad * 2;
-            Image code = Brand.Qr;
-            if (code != null)
-            {
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.DrawImage(code, new Rectangle(pad, pad, side, side));
-            }
-
-            int top = pad + side + 8;
-            using (var title = InterfaceFonts.Create(9.5f, true))
-            using (var name = InterfaceFonts.Create(8.5f))
-            using (var hint = InterfaceFonts.Create(7.5f))
-            {
-                TextRenderer.DrawText(graphics, "关注公众号", title,
-                    new Rectangle(0, top, Width, 20), Ink, TextFormatFlags.HorizontalCenter);
-                TextRenderer.DrawText(graphics, "皮皮陈工作室", name,
-                    new Rectangle(0, top + 22, Width, 18), Muted, TextFormatFlags.HorizontalCenter);
-                TextRenderer.DrawText(graphics, "点击放大", hint,
-                    new Rectangle(0, top + 44, Width, 16), Color.FromArgb(150, 145, 170), TextFormatFlags.HorizontalCenter);
             }
         }
     }
