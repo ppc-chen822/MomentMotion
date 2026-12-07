@@ -1,0 +1,15 @@
+import { chromium } from 'playwright';
+const URL = 'https://ppc-chen822.github.io/MomentMotion/';
+const browser = await chromium.launch({ headless: true, executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', args: ['--no-sandbox'] });
+const page = await browser.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+await page.goto(URL, { waitUntil: 'networkidle', timeout: 60000 });
+const title = await page.title();
+const heading = await page.locator('h1').first().textContent();
+const hasDrop = await page.locator('.dropzone').count();
+const hasMode = await page.locator('.mode-switch button').count();
+console.log(JSON.stringify({ url: URL, title, heading, hasDrop, hasMode, errors }, null, 2));
+await page.screenshot({ path: 'online-smoke.png', fullPage: true });
+await browser.close();
+process.exit(title.includes('片刻实况') && hasDrop === 1 && hasMode === 2 && errors.length === 0 ? 0 : 1);
