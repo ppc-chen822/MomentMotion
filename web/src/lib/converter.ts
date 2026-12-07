@@ -34,6 +34,19 @@ function assertOk(code: number, what: string): void {
 }
 
 /**
+ * Remove a file from the emscripten filesystem. Whatever stays there lives for the whole
+ * session, so a long export would pile up every clip / intermediate / muxed copy it ever
+ * produced. Failures are ignored — cleanup must never break an export.
+ */
+async function removeQuiet(ffmpeg: FFmpeg, name: string): Promise<void> {
+  try {
+    await ffmpeg.deleteFile(name);
+  } catch {
+    /* not present */
+  }
+}
+
+/**
  * Inspect a video via a native <video> element. This is more reliable than parsing
  * ffmpeg.wasm's stderr (whose log events are not emitted for `-i`-only commands).
  * The desktop app's ffprobe fields map as follows:
@@ -142,6 +155,8 @@ async function encodeSegment(
 
   const muxed = await ffmpeg.readFile('unpacked.mp4');
   const repacked = repackMp4(muxed as Uint8Array);
+  await removeQuiet(ffmpeg, 'encoded.mov');
+  await removeQuiet(ffmpeg, 'unpacked.mp4');
   if (token.cancelled) return null;
   return repacked;
 }
@@ -149,6 +164,23 @@ async function encodeSegment(
 export interface ExportCallbacks {
   onProgress?: (done: number, total: number, label: string) => void;
   shouldCancel?: () => boolean;
+  /**
+   * Replace the wasm engine with a fresh instance (source file already written) so the
+   * leaked heap is released. ffmpeg.wasm never returns memory to the module once exec()
+   * has run, so a long export has to start over before it hits the 2 GB wasm ceiling.
+   */
+  reloadEngine?: () => Promise<FFmpeg>;
+}
+
+/** Segments per wasm engine before recycling it. See reloadEngine above. */
+const SEGMENTS_PER_ENGINE = 4;
+
+function memoryError(index: number, cause: unknown): Error {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  return new Error(
+    `导出在第 ${index + 1} 段中断：浏览器可用内存不足（${detail}）。` +
+      '请把视频剪短或降低分辨率后重试。',
+  );
 }
 
 /** Export a source file into one Motion Photo per segment, in memory. */
@@ -163,43 +195,61 @@ export async function exportSegments(
   const segments: Segment[] = [];
   const token = { cancelled: false };
   const prefix = 'MVIMG_' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 13) + '_';
+  let engine = ffmpeg;
 
   for (let index = 0; index < count; index++) {
     if (callbacks.shouldCancel?.()) { token.cancelled = true; break; }
+    if (index > 0 && index % SEGMENTS_PER_ENGINE === 0 && callbacks.reloadEngine) {
+      callbacks.onProgress?.(index, count, '重建编码引擎，释放内存');
+      engine = await callbacks.reloadEngine();
+    }
     const start = index * seconds;
     const end = Math.min(start + seconds, video.duration);
     callbacks.onProgress?.(index, count, `编码第 ${index + 1}/${count} 段`);
 
-    let clip = await encodeSegment(ffmpeg, sourceName, video, start, end - start, true, token);
-    if (!clip && start > 0) {
-      clip = await encodeSegment(ffmpeg, sourceName, video, Math.max(video.startOffset, start - video.frameInterval), end - start, false, token);
+    try {
+      let clip = await encodeSegment(engine, sourceName, video, start, end - start, true, token);
+      if (!clip && start > 0) {
+        clip = await encodeSegment(engine, sourceName, video, Math.max(video.startOffset, start - video.frameInterval), end - start, false, token);
+      }
+      if (!clip) throw new Error('所选区间没有可导出的视频帧。');
+      // Keep an independent copy: writeFile() transfers the view into wasm memory.
+      const clipForPackage = new Uint8Array(clip);
+
+      callbacks.onProgress?.(index, count, `生成第 ${index + 1}/${count} 张封面`);
+      await engine.writeFile('clip.mp4', clip);
+      const code = await engine.exec([
+        '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+        // '-huffman default' is required: this wasm build aborts (memory access out of
+        // bounds) when the MJPEG encoder takes the optimised-Huffman-table path.
+        '-i', 'clip.mp4', '-map', '0:v:0', '-frames:v', '1', '-huffman', 'default', '-q:v', '2', '-threads', '1', '-update', '1', 'cover.jpg',
+      ]);
+      assertOk(code, '封面生成');
+
+      // ffmpeg.wasm reuses/reallocates its linear memory across exec() calls; readFile()
+      // returns a view into that memory, so copy it out before the next operation.
+      const coverView = await engine.readFile('cover.jpg');
+      const cover = new Uint8Array(coverView as Uint8Array);
+      await removeQuiet(engine, 'clip.mp4');
+      await removeQuiet(engine, 'cover.jpg');
+      const combined = writeMotionPhoto(cover, clipForPackage);
+      const name = `${prefix}${String(index + 1).padStart(4, '0')}_MP.jpg`;
+      segments.push({
+        index, start, end, name,
+        jpeg: combined.bytes,
+        videoLength: combined.videoLength,
+      });
+      callbacks.onProgress?.(index + 1, count, `完成第 ${index + 1}/${count} 段`);
+    } catch (e) {
+      // A wasm trap (out-of-bounds / Aborted) leaves the engine unusable, so the raw
+      // message ("RuntimeError: memory access out of bounds") is useless to the user.
+      const message = e instanceof Error ? e.message : String(e);
+      if (/out of bounds|Aborted|Cannot enlarge|OOM|memory/i.test(message)) {
+        throw memoryError(index, e);
+      }
+      throw e;
     }
-    if (!clip) throw new Error('所选区间没有可导出的视频帧。');
-    // Keep an independent copy: writeFile() transfers the view into wasm memory.
-    const clipForPackage = new Uint8Array(clip);
-
-    callbacks.onProgress?.(index, count, `生成第 ${index + 1}/${count} 张封面`);
-    await ffmpeg.writeFile('clip.mp4', clip);
-    const code = await ffmpeg.exec([
-      '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-      // '-huffman default' is required: this wasm build aborts (memory access out of
-      // bounds) when the MJPEG encoder takes the optimised-Huffman-table path.
-      '-i', 'clip.mp4', '-map', '0:v:0', '-frames:v', '1', '-huffman', 'default', '-q:v', '2', '-threads', '1', '-update', '1', 'cover.jpg',
-    ]);
-    assertOk(code, '封面生成');
-
-    // ffmpeg.wasm reuses/reallocates its linear memory across exec() calls; readFile()
-    // returns a view into that memory, so copy it out before the next operation.
-    const coverView = await ffmpeg.readFile('cover.jpg');
-    const cover = new Uint8Array(coverView as Uint8Array);
-    const combined = writeMotionPhoto(cover, clipForPackage);
-    const name = `${prefix}${String(index + 1).padStart(4, '0')}_MP.jpg`;
-    segments.push({
-      index, start, end, name,
-      jpeg: combined.bytes,
-      videoLength: combined.videoLength,
-    });
-    callbacks.onProgress?.(index + 1, count, `完成第 ${index + 1}/${count} 段`);
   }
+  await removeQuiet(engine, sourceName);
   return segments;
 }

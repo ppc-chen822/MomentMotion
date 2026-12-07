@@ -56,22 +56,26 @@ function App() {
     [video, seconds],
   );
 
+  const createEngine = useCallback(async (): Promise<FFmpeg> => {
+    const ffmpeg = new FFmpeg();
+    ffmpeg.on('progress', ({ progress: p }) => {
+      if (p > 0 && p < 1) setLoadProgress(`解码中 ${Math.round(p * 100)}%`);
+    });
+    const [coreURL, wasmURL] = await Promise.all([
+      toBlobURL(`${BASE}ffmpeg/ffmpeg-core.js`, 'text/javascript'),
+      toBlobURL(`${BASE}ffmpeg/ffmpeg-core.wasm`, 'application/wasm'),
+    ]);
+    await ffmpeg.load({ coreURL, wasmURL });
+    return ffmpeg;
+  }, []);
+
   const ensureLoaded = useCallback(async (): Promise<FFmpeg> => {
     if (ffmpegRef.current && loadState === 'ready') return ffmpegRef.current;
     setLoadState('loading');
     setLoadError('');
     try {
-      const ffmpeg = new FFmpeg();
-      ffmpeg.on('progress', ({ progress: p }) => {
-        if (p > 0 && p < 1) setLoadProgress(`解码中 ${Math.round(p * 100)}%`);
-      });
       setLoadProgress('加载编码引擎（约 31 MB）…');
-      const base = import.meta.env.BASE_URL;
-      const [coreURL, wasmURL] = await Promise.all([
-        toBlobURL(`${base}ffmpeg/ffmpeg-core.js`, 'text/javascript'),
-        toBlobURL(`${base}ffmpeg/ffmpeg-core.wasm`, 'application/wasm'),
-      ]);
-      await ffmpeg.load({ coreURL, wasmURL });
+      const ffmpeg = await createEngine();
       ffmpegRef.current = ffmpeg;
       setLoadState('ready');
       setLoadProgress('');
@@ -82,7 +86,7 @@ function App() {
       setLoadState('error');
       throw e;
     }
-  }, [loadState]);
+  }, [loadState, createEngine]);
 
   const openFile = useCallback(async (picked: File) => {
     setMessage('');
@@ -112,6 +116,19 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  /**
+   * ffmpeg.wasm never releases heap between exec() calls, so a long export eventually hits
+   * the 2 GB wasm ceiling. Swap in a fresh engine (source re-written) to reclaim it.
+   */
+  const reloadEngine = useCallback(async (picked: File): Promise<FFmpeg> => {
+    try { ffmpegRef.current?.terminate(); } catch { /* already gone */ }
+    ffmpegRef.current = null;
+    const fresh = await createEngine();
+    await fresh.writeFile('source', new Uint8Array(await picked.arrayBuffer()));
+    ffmpegRef.current = fresh;
+    return fresh;
+  }, [createEngine]);
+
   const runExport = useCallback(async () => {
     if (!file || !video || busy) return;
     if (mode === 'custom' && (!Number.isFinite(seconds) || seconds < 0.1 || seconds > 3600)) {
@@ -123,23 +140,35 @@ function App() {
     setSegments([]);
     cancelRef.current = false;
     try {
+      // Always start from a clean engine: ffmpeg.wasm never reclaims heap, so a second
+      // export on the same instance begins with less headroom than the first.
+      try { ffmpegRef.current?.terminate(); } catch { /* already gone */ }
+      ffmpegRef.current = null;
       const ffmpeg = await ensureLoaded();
       setLoadProgress('载入视频到编码引擎…');
       await ffmpeg.writeFile('source', new Uint8Array(await file.arrayBuffer()));
       const result = await exportSegments(ffmpeg, 'source', video, seconds, {
         onProgress: (done, total, label) => { setLoadProgress(''); setProgress({ done, total, label }); },
         shouldCancel: () => cancelRef.current,
+        reloadEngine: () => reloadEngine(file),
       });
       setSegments(result);
       setSelected(0);
       setMessage(`已生成 ${result.length} 张实况图，点文件名单独下载，或全部下载。`);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      setMessage(msg);
+      // A trapped wasm module can no longer run ffmpeg, so drop it; the next export builds
+      // a fresh one instead of failing instantly with "null function".
+      if (/内存不足|out of bounds|Aborted/i.test(msg)) {
+        try { ffmpegRef.current?.terminate(); } catch { /* already gone */ }
+        ffmpegRef.current = null;
+      }
     } finally {
       setBusy(false);
       setProgress({ done: 0, total: 0, label: '' });
     }
-  }, [file, video, busy, mode, seconds, ensureLoaded]);
+  }, [file, video, busy, mode, seconds, ensureLoaded, reloadEngine]);
 
   const selectedSegment = segments[selected];
   const validSeconds = mode === 'wechat' || (Number.isFinite(seconds) && seconds >= 0.1 && seconds <= 3600);
