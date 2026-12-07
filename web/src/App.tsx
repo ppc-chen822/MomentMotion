@@ -7,6 +7,25 @@ import './App.css';
 type Mode = 'wechat' | 'custom';
 
 const BASE = import.meta.env.BASE_URL;
+const DESKTOP_URL = 'https://github.com/ppc-chen822/MomentMotion/releases/latest';
+const NOTICE_KEY = 'momentmotion:web-notice-hidden';
+
+/**
+ * Rough in-browser encoding budget. Measured on a desktop browser: a 3 s 1080p
+ * segment takes ~11 s, so a 1080p export runs at roughly 3.6x realtime, and the
+ * cost scales close to linearly with pixel count. Single-threaded wasm, so this
+ * is about as good as the estimate can get without profiling each file.
+ */
+function estimateExportSeconds(video: VideoInfo): number {
+  const pixels = video.width * video.height;
+  const scale = Math.max(0.6, pixels / (1920 * 1080));
+  return video.duration * 3.6 * scale;
+}
+
+function formatRoughMinutes(seconds: number): string {
+  if (seconds < 90) return '1–2 分钟';
+  return `${Math.round(seconds / 60)} 分钟左右`;
+}
 
 function toBlobPart(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -48,6 +67,13 @@ function App() {
   const [selected, setSelected] = useState(0);
   const [message, setMessage] = useState('');
   const [showQr, setShowQr] = useState(false);
+  const [noticeHidden, setNoticeHidden] = useState(() => {
+    try {
+      return localStorage.getItem(NOTICE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const cancelRef = useRef(false);
 
   const seconds = mode === 'wechat' ? WECHAT_SECONDS : Number(customSeconds);
@@ -55,6 +81,24 @@ function App() {
     () => (video && seconds > 0 ? countSegments(video.duration, seconds) : 0),
     [video, seconds],
   );
+  // Anything past a minute of 1080p takes several minutes in the browser; past that point
+  // the desktop build is simply the better tool, so say so instead of letting them wait.
+  const slow = useMemo(() => {
+    if (!video) return null;
+    const pixels = video.width * video.height;
+    const heavy = video.duration > 60 || pixels > 1920 * 1080;
+    if (!heavy) return null;
+    return formatRoughMinutes(estimateExportSeconds(video));
+  }, [video]);
+
+  const hideNotice = useCallback(() => {
+    setNoticeHidden(true);
+    try {
+      localStorage.setItem(NOTICE_KEY, '1');
+    } catch {
+      /* private mode: the banner just returns next visit */
+    }
+  }, []);
 
   const createEngine = useCallback(async (): Promise<FFmpeg> => {
     const ffmpeg = new FFmpeg();
@@ -189,6 +233,24 @@ function App() {
         </div>
       </header>
 
+      {!noticeHidden && (
+        <div className="notice">
+          <div className="notice-body">
+            <strong>网页版在浏览器里编码，速度很慢，建议下载桌面版使用</strong>
+            <span>
+              这里全程靠单线程 wasm 运算：1 分钟 1080p 约需 3–4 分钟，4K 更慢，长视频还可能因内存不足中断。
+              桌面版是原生程序，同样的视频几十秒就能完成，且不依赖浏览器。
+            </span>
+          </div>
+          <a className="notice-cta" href={DESKTOP_URL} target="_blank" rel="noreferrer">
+            下载桌面版
+          </a>
+          <button type="button" className="notice-close" aria-label="不再提示" onClick={hideNotice}>
+            ×
+          </button>
+        </div>
+      )}
+
       <div className="workspace">
         <section className="controls">
           <div
@@ -265,6 +327,12 @@ function App() {
                 : '请输入 0.1 至 3600 秒'
               : '选择视频后显示预计张数'}
           </div>
+          {slow && (
+            <div className="slow-hint">
+              这个视频在网页版预计要 <b>{slow}</b>，期间不能关闭标签页。
+              <a href={DESKTOP_URL} target="_blank" rel="noreferrer">改用桌面版</a>可大幅缩短。
+            </div>
+          )}
 
           <div className="action-row">
             <button
@@ -348,9 +416,14 @@ function App() {
 
       <footer className="footer">
         <span className="footer-note">全程在本机浏览器处理，不上传任何文件</span>
-        <button type="button" className="follow" onClick={() => setShowQr(true)}>
-          <span className="qr-glyph">▦</span> 关注公众号
-        </button>
+        <div className="footer-actions">
+          <a className="footer-link" href={DESKTOP_URL} target="_blank" rel="noreferrer">
+            下载桌面版（更快）
+          </a>
+          <button type="button" className="follow" onClick={() => setShowQr(true)}>
+            <span className="qr-glyph">▦</span> 关注公众号
+          </button>
+        </div>
       </footer>
 
       {showQr && (
