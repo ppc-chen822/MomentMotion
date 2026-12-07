@@ -182,7 +182,9 @@ export async function exportSegments(
     await ffmpeg.writeFile('clip.mp4', clip);
     const code = await ffmpeg.exec([
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-      '-i', 'clip.mp4', '-map', '0:v:0', '-frames:v', '1', '-q:v', '2', '-threads', '1', '-update', '1', 'cover.jpg',
+      // '-huffman default' is required: this wasm build aborts (memory access out of
+      // bounds) when the MJPEG encoder takes the optimised-Huffman-table path.
+      '-i', 'clip.mp4', '-map', '0:v:0', '-frames:v', '1', '-huffman', 'default', '-q:v', '2', '-threads', '1', '-update', '1', 'cover.jpg',
     ]);
     assertOk(code, '封面生成');
 
