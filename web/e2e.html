@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh">
+<head><meta charset="UTF-8"><title>e2e verify</title></head>
+<body>
+<pre id="log">starting...\n</pre>
+<script type="module">
+import { FFmpeg } from '/node_modules/@ffmpeg/ffmpeg/dist/esm/index.js';
+import { toBlobURL } from '/node_modules/@ffmpeg/util/dist/esm/index.js';
+import { inspect, exportSegments } from '/src/lib/converter.ts';
+const logEl = document.getElementById('log');
+const log = (m) => { logEl.textContent += m + '\n'; console.log(m); };
+window.__E2E__ = { status: 'running' };
+try {
+  const ffmpeg = new FFmpeg();
+  ffmpeg.on('log', ({ message }) => { if (/error|invalid|unrecognized/i.test(message)) log('  [ff] ' + message.slice(0, 200)); });
+  const coreURL = await toBlobURL('/ffmpeg/ffmpeg-core.js', 'text/javascript');
+  const wasmURL = await toBlobURL('/ffmpeg/ffmpeg-core.wasm', 'application/wasm');
+  await ffmpeg.load({ coreURL, wasmURL });
+  log('core loaded');
+
+  // Generate the test source inside wasm with lavfi — no external file, no HMR/fetch races.
+  const genCode = await ffmpeg.exec([
+    '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+    '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=5',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=5',
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-shortest', 'source.mp4',
+  ]);
+  log('source generated exit=' + genCode);
+  if (genCode !== 0) throw new Error('测试源生成失败');
+
+  const sourceBytes = await ffmpeg.readFile('source.mp4');
+  const sourceFile = new File([new Uint8Array(sourceBytes)], 'source.mp4', { type: 'video/mp4' });
+  const info = await inspect(sourceFile);
+  log('inspect: ' + JSON.stringify(info));
+
+  const segments = await exportSegments(ffmpeg, 'source.mp4', info, 3, {
+    onProgress: (done, total, label) => log(`progress ${done}/${total}: ${label}`),
+  });
+  log('segments: ' + segments.length);
+  for (const s of segments) {
+    log(`  ${s.name}: ${s.jpeg.length} bytes, video=${s.videoLength}`);
+    window.__E2E__['blob_' + s.index] = Array.from(s.jpeg);
+  }
+  window.__E2E__ = {
+    status: 'ok',
+    info,
+    count: segments.length,
+    segments: segments.map((s) => ({ name: s.name, size: s.jpeg.length, videoLength: s.videoLength })),
+  };
+  // Expose typed arrays for Playwright to pull out via evaluate.
+  window.__E2E_BLOBS__ = segments.map((s) => s.jpeg);
+  log('DONE');
+} catch (e) {
+  window.__E2E__.status = 'error';
+  window.__E2E__.error = String(e && e.stack || e && e.message || e);
+  log('ERROR: ' + (e && e.stack || e));
+}
+</script>
+</body>
+</html>

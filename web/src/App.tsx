@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { toBlobURL } from '@ffmpeg/util';
+import { countSegments, exportSegments, inspect, WECHAT_SECONDS, type Segment, type VideoInfo } from './lib/converter';
+import './App.css';
+
+type Mode = 'wechat' | 'custom';
+
+const BASE = import.meta.env.BASE_URL;
+
+function toBlobPart(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+function formatTime(seconds: number): string {
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function downloadBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function App() {
+  const ffmpegRef = useRef<FFmpeg | null>(null);
+  const [loadState, setLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [loadError, setLoadError] = useState('');
+  const [loadProgress, setLoadProgress] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [video, setVideo] = useState<VideoInfo | null>(null);
+  const [mode, setMode] = useState<Mode>('wechat');
+  const [customSeconds, setCustomSeconds] = useState('3');
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0, label: '' });
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [message, setMessage] = useState('');
+  const [showQr, setShowQr] = useState(false);
+  const cancelRef = useRef(false);
+
+  const seconds = mode === 'wechat' ? WECHAT_SECONDS : Number(customSeconds);
+  const estimated = useMemo(
+    () => (video && seconds > 0 ? countSegments(video.duration, seconds) : 0),
+    [video, seconds],
+  );
+
+  const ensureLoaded = useCallback(async (): Promise<FFmpeg> => {
+    if (ffmpegRef.current && loadState === 'ready') return ffmpegRef.current;
+    setLoadState('loading');
+    setLoadError('');
+    try {
+      const ffmpeg = new FFmpeg();
+      ffmpeg.on('progress', ({ progress: p }) => {
+        if (p > 0 && p < 1) setLoadProgress(`解码中 ${Math.round(p * 100)}%`);
+      });
+      setLoadProgress('加载编码引擎（约 31 MB）…');
+      const base = import.meta.env.BASE_URL;
+      const [coreURL, wasmURL] = await Promise.all([
+        toBlobURL(`${base}ffmpeg/ffmpeg-core.js`, 'text/javascript'),
+        toBlobURL(`${base}ffmpeg/ffmpeg-core.wasm`, 'application/wasm'),
+      ]);
+      await ffmpeg.load({ coreURL, wasmURL });
+      ffmpegRef.current = ffmpeg;
+      setLoadState('ready');
+      setLoadProgress('');
+      return ffmpeg;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setLoadError(msg);
+      setLoadState('error');
+      throw e;
+    }
+  }, [loadState]);
+
+  const openFile = useCallback(async (picked: File) => {
+    setMessage('');
+    setSegments([]);
+    setVideo(null);
+    setFile(picked);
+    try {
+      setLoadProgress('读取视频信息…');
+      const info = await inspect(picked);
+      setVideo(info);
+      setLoadProgress('');
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+      setLoadProgress('');
+    }
+  }, [ensureLoaded]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        document.getElementById('file-input')?.click();
+      }
+      if (e.key === 'Escape') setShowQr(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const runExport = useCallback(async () => {
+    if (!file || !video || busy) return;
+    if (mode === 'custom' && (!Number.isFinite(seconds) || seconds < 0.1 || seconds > 3600)) {
+      setMessage('请输入 0.1 至 3600 秒');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    setSegments([]);
+    cancelRef.current = false;
+    try {
+      const ffmpeg = await ensureLoaded();
+      setLoadProgress('载入视频到编码引擎…');
+      await ffmpeg.writeFile('source', new Uint8Array(await file.arrayBuffer()));
+      const result = await exportSegments(ffmpeg, 'source', video, seconds, {
+        onProgress: (done, total, label) => { setLoadProgress(''); setProgress({ done, total, label }); },
+        shouldCancel: () => cancelRef.current,
+      });
+      setSegments(result);
+      setSelected(0);
+      setMessage(`已生成 ${result.length} 张实况图，点文件名单独下载，或全部下载。`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      setProgress({ done: 0, total: 0, label: '' });
+    }
+  }, [file, video, busy, mode, seconds, ensureLoaded]);
+
+  const selectedSegment = segments[selected];
+  const validSeconds = mode === 'wechat' || (Number.isFinite(seconds) && seconds >= 0.1 && seconds <= 3600);
+
+  return (
+    <div className="app-shell">
+      <div className="titlebar">
+        <img src={`${BASE}brand/mark.png`} alt="" className="titlebar-mark" />
+        <span>片刻实况</span>
+        <span className="titlebar-sub">MomentMotion · 网页版</span>
+      </div>
+
+      <header className="header">
+        <img src={`${BASE}brand/mark.png`} alt="" className="header-mark" />
+        <div>
+          <h1>视频转动态照片</h1>
+          <p>先选导出方式，再导出：微信贴图固定每段 3 秒，自定义按填写时长切分</p>
+        </div>
+      </header>
+
+      <div className="workspace">
+        <section className="controls">
+          <div
+            className={`dropzone ${dragging ? 'dragging' : ''}`}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) void openFile(f);
+            }}
+            onClick={() => document.getElementById('file-input')?.click()}
+          >
+            <input
+              id="file-input"
+              type="file"
+              accept="video/*,.mp4,.mov,.mkv,.avi,.webm,.m4v,.wmv,.ts,.mts,.m2ts,.flv,.3gp"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void openFile(f);
+                e.target.value = '';
+              }}
+            />
+            <div className="drop-icon">＋</div>
+            <div className="drop-title">{file ? file.name : '把视频拖到这里，或点击选择'}</div>
+            <div className="drop-hint">
+              {video ? `${video.width}×${video.height} · ${formatTime(video.duration)}` : '支持 mp4 / mov / mkv / avi / webm 等'}
+            </div>
+          </div>
+
+          <div className="field-label">导出方式</div>
+          <div className="mode-switch" role="radiogroup" aria-label="导出方式">
+            <button
+              type="button"
+              className={mode === 'wechat' ? 'active' : ''}
+              onClick={() => setMode('wechat')}
+            >
+              微信贴图
+            </button>
+            <button
+              type="button"
+              className={mode === 'custom' ? 'active' : ''}
+              onClick={() => setMode('custom')}
+            >
+              自定义时长
+            </button>
+          </div>
+          <div className="mode-hint">
+            {mode === 'wechat'
+              ? '每段锁定 3 秒，公众号「贴图」上传可保存发布'
+              : '0.1–3600 秒，支持小数，末段不足时原样保留'}
+          </div>
+
+          <div className="field-row">
+            <label htmlFor="seconds">每段秒数</label>
+            <input
+              id="seconds"
+              type="number"
+              min="0.1"
+              max="3600"
+              step="0.1"
+              value={mode === 'wechat' ? '3' : customSeconds}
+              disabled={mode === 'wechat'}
+              onChange={(e) => setCustomSeconds(e.target.value)}
+            />
+            <span className="unit">秒</span>
+          </div>
+          <div className={`estimate ${validSeconds ? '' : 'invalid'}`}>
+            {video
+              ? validSeconds
+                ? `预计导出 ${estimated} 张`
+                : '请输入 0.1 至 3600 秒'
+              : '选择视频后显示预计张数'}
+          </div>
+
+          <div className="action-row">
+            <button
+              type="button"
+              className="primary"
+              disabled={!file || !video || busy || !validSeconds || loadState === 'error'}
+              onClick={() => void runExport()}
+            >
+              {mode === 'wechat' ? '导出微信贴图' : '导出动态照片'}
+            </button>
+            {busy && (
+              <button type="button" className="ghost" onClick={() => { cancelRef.current = true; }}>
+                取消
+              </button>
+            )}
+          </div>
+          {loadState === 'loading' && <div className="status-line">{loadProgress}</div>}
+          {loadState === 'error' && <div className="status-line error">引擎加载失败：{loadError}</div>}
+          {busy && <div className="status-line">{progress.label}（{progress.done}/{progress.total}）</div>}
+          {message && <div className="status-line message">{message}</div>}
+        </section>
+
+        <section className="preview">
+          <div className="preview-canvas">
+            {selectedSegment ? (
+              <img src={URL.createObjectURL(new Blob([toBlobPart(selectedSegment.jpeg)], { type: 'image/jpeg' }))} alt="选中片段封面" />
+            ) : (
+              <div className="preview-empty">
+                <div className="preview-emoji">▦</div>
+                <div>导出后可在此查看封面</div>
+                <div className="preview-empty-hint">点下方文件名切换片段</div>
+              </div>
+            )}
+          </div>
+          <div className="segment-bar">
+            {segments.length > 0 ? (
+              <>
+                <div className="timeline">
+                  {segments.map((s, i) => (
+                    <button
+                      type="button"
+                      key={s.name}
+                      className={i === selected ? 'active' : ''}
+                      style={{ flex: s.end - s.start }}
+                      title={`${formatTime(s.start)} – ${formatTime(s.end)}`}
+                      onClick={() => setSelected(i)}
+                    />
+                  ))}
+                </div>
+                <div className="segment-info">
+                  <span>{selectedSegment ? `${formatTime(selectedSegment.start)} – ${formatTime(selectedSegment.end)}` : ''}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedSegment) {
+                        downloadBlob(new Blob([toBlobPart(selectedSegment.jpeg)], { type: 'image/jpeg' }), selectedSegment.name);
+                      }
+                    }}
+                  >
+                    下载当前
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      for (const s of segments) {
+                        downloadBlob(new Blob([toBlobPart(s.jpeg)], { type: 'image/jpeg' }), s.name);
+                      }
+                    }}
+                  >
+                    全部下载
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="segment-placeholder">选择片段后可下载 · 全部下载会逐个保存到浏览器下载目录</div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <footer className="footer">
+        <span className="footer-note">全程在本机浏览器处理，不上传任何文件</span>
+        <button type="button" className="follow" onClick={() => setShowQr(true)}>
+          <span className="qr-glyph">▦</span> 关注公众号
+        </button>
+      </footer>
+
+      {showQr && (
+        <div className="qr-overlay" onClick={() => setShowQr(false)}>
+          <div className="qr-dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>关注公众号 · 皮皮陈工作室</h2>
+            <img src={`${BASE}brand/qr.jpg`} alt="公众号二维码" />
+            <p>点击任意处或按 Esc 关闭</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

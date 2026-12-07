@@ -5,6 +5,7 @@
 **把一段视频按秒切分，每段封成一张安卓相册能长按播放的动态照片**
 
 [![Download](https://img.shields.io/badge/download-v1.0.2%20portable-2E7D32.svg)](https://github.com/ppc-chen822/MomentMotion/releases/latest)
+[![Web](https://img.shields.io/badge/web-在线版-7C5CFC.svg)](https://ppc-chen822.github.io/MomentMotion/)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](#-从源码构建)
 [![Runtime](https://img.shields.io/badge/.NET%20Framework-4.x-512BD4.svg)](#-从源码构建)
 [![Format](https://img.shields.io/badge/format-Motion%20Photo-5953D9.svg)](#-输出长什么样)
@@ -31,6 +32,19 @@
 3. 拖入视频 → 选导出方式 → 导出
 
 包内还带 `使用说明.txt`（含传图到手机的注意事项）、FFmpeg 的许可证与源码说明。历史版本见 [Releases](https://github.com/ppc-chen822/MomentMotion/releases)。
+
+### 🌐 网页版（免下载）
+
+**[片刻实况 · 在线版](https://ppc-chen822.github.io/MomentMotion/)** —— 打开即用，不装软件。视频在浏览器本地处理，不上传。
+
+| | 桌面版 | 网页版 |
+|---|---|---|
+| 安装 | 下载 93 MB 安装包 | 无需安装，首次加载约 31 MB 引擎 |
+| 编码 | 本机 FFmpeg（快） | 浏览器内 FFmpeg.wasm（单线程，较慢） |
+| 浏览器 | 不需要 | 需新版 Chrome / Edge；**手机浏览器不可靠** |
+| 输出 | 与网页版一致 | 与桌面版一致的 Motion Photo |
+
+网页版适合临时用一下、或不想装软件；大批量、长视频仍推荐桌面版。两者的 XMP 与 MP4 封装逻辑共用同一套实现，产物结构一致。
 
 ## 🧩 已有功能
 
