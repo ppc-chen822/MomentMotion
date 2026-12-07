@@ -1,0 +1,45 @@
+# 构建产物
+MotionPhoto.exe
+*.exe
+*.pdb
+*.obj
+bin/
+obj/
+dist/
+stage/
+
+# 安装包（请通过 Release 分发）
+*.msi
+*.wixobj
+*.wixpdb
+
+# 本地备份
+backup-*/
+*.bak
+
+# 导出结果与对照样本
+*_MP.jpg
+variants/
+*.mov
+
+# 工具开关：保留脚本，忽略其产物
+tools/variants/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 编辑器与工作区
+.vs/
+.idea/
+*.user
+*.suo
+
+# WorkBuddy 本地工作记忆
+.workbuddy/
+
+# 品牌设计旧稿（本地留档，不提交）
+branding/drafts/
+
+# 本地打包工作区
+.dist_build/
